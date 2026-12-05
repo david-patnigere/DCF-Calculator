@@ -24,7 +24,8 @@ const CompanyForm = ({
   companyData,
   companyList,
   isValidCompany,
-  fetchFinancialData,
+  isReportsFetched,
+  fetchAnnualReports,
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -98,7 +99,7 @@ const CompanyForm = ({
               )}
             />
             <Button variant="outlined" onClick={handleVerify}>
-              Verify Company Name
+              Fetch Company Details
             </Button>
           </Stack>
           <Stack direction="row" spacing={2} alignItems="center">
@@ -117,26 +118,23 @@ const CompanyForm = ({
             )}
           </Stack>
           {companyData && (
-            <>
-              <Button
-                variant="contained"
-                color="info"
-                onClick={fetchFinancialData}
-                disabled={!isValidCompany}
-              >
-                Fetch Financial Data (5 yr)
-              </Button>
-              <span>OR</span>
-              <Button
-                variant="contained"
-                color="info"
-                onClick={openUploadModal}
-                disabled={!isValidCompany}
-              >
-                Upload Annual Reports (5 yr)
-              </Button>
-            </>
+            <Button
+              variant="contained"
+              color="info"
+              onClick={fetchAnnualReports}
+              disabled={!isValidCompany}
+            >
+              Download Annual Reports (5 yr)
+            </Button>
           )}
+          <Stack direction="row" spacing={2} alignItems="center">
+            {isReportsFetched > 0 && (
+              <span>
+                {isReportsFetched} Reports Fetched{" "}
+                <CheckCircleIcon sx={{ color: "green", fontSize: 16 }} />
+              </span>
+            )}
+          </Stack>
 
           {isModalOpen && (
             <UploadModal

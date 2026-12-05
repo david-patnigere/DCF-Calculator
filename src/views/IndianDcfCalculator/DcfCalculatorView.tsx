@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from "react";
 import Button from "@mui/material/Button";
 import "./DcfCalculatorView.css";
-import { CircularProgress, styled } from "@mui/material";
+import {
+  Alert,
+  AlertTitle,
+  CircularProgress,
+  IconButton,
+  styled,
+} from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
 import CompanyForm from "./CompanyForm";
 import DcfInputs from "./DcfInputs";
 import CashTable from "./CashTable";
@@ -14,11 +21,12 @@ const StyledButton = styled(Button)({
 });
 
 type CompanyDataType = {
-  symbol?: string;
-  name?: string;
-  exchange?: string;
-  type?: string;
-  cik?: string;
+  financialMetric: any[];
+  id: number;
+  isDataComplete: boolean;
+  isin: string;
+  name: string;
+  tickerNSE: string;
 };
 
 const FcfCalculatorView = () => {
@@ -28,6 +36,7 @@ const FcfCalculatorView = () => {
   const [companyList, setCompanyList] = useState<string[]>([]); // State to hold the list of companies
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [financialDataResults, setFinancialDataResults] = useState<any>(null);
+  const [isReportsFetched, setIsReportsFetched] = useState<number>(0);
   const [amountUnits, setAmountUnits] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [growthRate, setGrowthRate] = useState<number | null>(5);
@@ -51,8 +60,8 @@ const FcfCalculatorView = () => {
     try {
       const response = await fetch("http://localhost:7100/api/v1/in/companies");
       const body = await response.json();
-      console.log("Received List of Companies. Count is: ", body.data.length);
-      setCompanyList(body.data);
+      console.log("Received List of Companies. Count is: ", body.length);
+      setCompanyList(body);
     } catch (error) {
       console.error("Error fetching company list: ", error);
     }
@@ -61,14 +70,15 @@ const FcfCalculatorView = () => {
   const handleVerify = async () => {
     setLoading(true);
     setFutureFCF(null);
+    setIsReportsFetched(0);
     try {
       const response = await fetch(
-        "http://localhost:8000/api/india/ticker?company=" +
+        "http://localhost:7100/api/v1/in/companies/" +
           encodeURIComponent(companyName),
       );
       const body = await response.json();
       console.log("Verify Company Response: ", body);
-      setCompanyData(body.data);
+      setCompanyData(body);
       setIsValidCompany(true);
       setErrorMessage(null);
       setFinancialDataResults(null);
@@ -78,39 +88,41 @@ const FcfCalculatorView = () => {
     setLoading(false);
   };
 
-  //this function will call the backend to fetch the historical cash flow data
-  const fetchFinancialData = async () => {
-    // Send the verified company data to the backend for the whole DCF calculation
+  //this function will call the backend to trigger the downlaod of the annual reports for the verified company
+  const fetchAnnualReports = async () => {
+    // Send the verified company ticker to the backend fetch the annual reports
     try {
       setLoading(true);
       setFutureFCF(null);
+      setIsReportsFetched(0);
       const response = await fetch(
-        "http://localhost:8000/api/india/services/fetch-financial-data",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            companyName: companyData.name,
-            cik: companyData.cik,
-            latestYear: currentYear,
-          }),
-        },
+        "http://localhost:7100/api/v1/in/reports/" +
+          encodeURIComponent(companyData?.tickerNSE || ""),
       );
-      if (!response.ok) {
-        const errorBody = await response.json();
-        throw new Error(
-          errorBody.message || "Failed to fetch cash flows from backend",
-        );
-      }
+
       const body = await response.json();
-      setFinancialDataResults(body.data.financialData);
-      setAmountUnits(body.data.units);
+
+      if (
+        !response.ok ||
+        body?.status === "INCOMPLETE" ||
+        body?.status === "FAILED"
+      ) {
+        setErrorMessage(body?.message || "Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      const reportsFetched =
+        typeof body === "number"
+          ? body
+          : (body?.data?.availableEntries ?? body?.availableEntries ?? 0);
+      setIsReportsFetched(reportsFetched);
       setErrorMessage(null);
       setLoading(false);
     } catch (error) {
-      setErrorMessage("DCF Calculation Failed!!!: " + error.message);
+      setErrorMessage(
+        "The call to fetch annual reports did not succeed. " + error.message,
+      );
       setLoading(false);
     }
   };
@@ -207,11 +219,36 @@ const FcfCalculatorView = () => {
         companyData={companyData}
         companyList={companyList} // Pass the companyList state to CompanyForm
         isValidCompany={isValidCompany}
-        fetchFinancialData={fetchFinancialData}
+        isReportsFetched={isReportsFetched}
+        fetchAnnualReports={fetchAnnualReports}
       />
 
       {loading && <CircularProgress />}
-      {errorMessage && <div className="error-message">{errorMessage}</div>}
+      {errorMessage && (
+        <Alert
+          severity="error"
+          variant="outlined"
+          sx={{
+            width: "min(60%, 680px)",
+            mb: 2,
+            textAlign: "left",
+            backgroundColor: "rgba(211, 47, 47, 0.04)",
+          }}
+          action={
+            <IconButton
+              aria-label="dismiss error"
+              size="small"
+              color="inherit"
+              onClick={() => setErrorMessage(null)}
+            >
+              <CloseIcon fontSize="inherit" />
+            </IconButton>
+          }
+        >
+          <AlertTitle>Annual reports could not be fetched</AlertTitle>
+          {errorMessage}
+        </Alert>
+      )}
 
       <HistoricalData
         financialDataResults={financialDataResults}
